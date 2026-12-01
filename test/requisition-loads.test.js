@@ -83,6 +83,13 @@ test("split loads keep reservations, issue independently, and retain separate ti
     302
   );
   assert.equal((await request("/jobs/select", { job_id: "101" })).status, 302);
+  // Removed tracker pages and write endpoints stay unavailable; original pages still work.
+  for(const route of ['/tracker','/tracker/receiving','/tracker/issuing','/tracker/issuing/documents/1/pdf','/public/tracker.js','/public/tracker.css'])
+    assert.equal((await request(route)).status,404,route);
+  assert.equal((await request('/tracker/receiving/documents',{})).status,404);
+  assert.equal((await request('/tracker/issuing/documents/1/issue',{})).status,404);
+  const yardPage=await request('/yard');assert.equal(yardPage.status,200);
+  assert.doesNotMatch(await yardPage.text(),/Job Material Tracker|href="\/tracker/);
   const create = await request("/bom/1501/requisitions", { requested_by_name: "Field Requester", delivery_location_id: "100", issued_to: "Crew", selected_line_ids: "1601", request_qty_1601: "10" });
   assert.equal(create.status, 302, await create.text());
   const id = (await db.query("select id from material_requisitions where requisition_no='MH-PT-0001'")).rows[0].id;
@@ -481,8 +488,6 @@ test("split loads keep reservations, issue independently, and retain separate ti
   assert.equal((await db.query('select item_code from material_items where id=1001')).rows[0].item_code,'PIPE');
   assert.equal(Number((await db.query("select count(*) as n from inventory_location_moves where item_code='ROLLBACK-PIPE'")).rows[0].n),0);
   const issueBeforeRename=Number((await db.query('select sum(qty_issued) as n from material_issue_transactions where job_id=101')).rows[0].n);
-  const trackerDoc=(await db.query("insert into tracker_documents(job_id,kind,number) values(101,'issuing','GRPT-RENAME') returning id")).rows[0];
-  await db.query("insert into tracker_rows(job_id,document_id,material_item_id,item_code,description) values(101,$1,1001,'PIPE','Pipe')",[trackerDoc.id]);
   const receiptBeforeRename=Number((await db.query('select sum(qty_received) as n from receipts where job_id=101')).rows[0].n);
   response=await request('/items/1001/change-ident',{token:renameToken,new_ident:'PIPE-RENAMED'});assert.equal(response.status,302,await response.clone().text());
   assert.equal((await request('/items/1001/change-ident',{token:renameToken,new_ident:'PIPE-AGAIN'})).status,400);
